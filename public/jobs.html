@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Jobs</title>
+  <link rel="stylesheet" href="/public/style.css">
+</head>
+<body>
+  <nav>
+    <a href="/public/index.html">Dashboard</a>
+    <a href="/public/quotes.html">Quotes</a>
+    <a href="/public/jobs.html">Jobs</a>
+    <a href="/public/invoices.html">Invoices</a>
+    <a href="/public/schedule.html">Schedule</a>
+    <a href="/public/properties.html">Properties</a>
+    <a href="/public/customers.html">Customers</a>
+  </nav>
+  <div class="container">
+    <h1>Jobs</h1>
+    <div id="message"></div>
+    <h2>Add Job</h2>
+    <form id="job-form">
+      <label for="job-quote">From Quote (optional)</label>
+      <select id="job-quote">
+        <option value="">(None)</option>
+      </select>
+      <label for="job-date">Scheduled Date</label>
+      <input type="date" id="job-date" required>
+      <label for="job-status">Status</label>
+      <select id="job-status">
+        <option value="scheduled">scheduled</option>
+        <option value="in_progress">in_progress</option>
+        <option value="completed">completed</option>
+      </select>
+      <button type="submit">Add Job</button>
+    </form>
+    <h2>Existing Jobs</h2>
+    <table id="jobs-table">
+      <thead>
+        <tr><th>ID</th><th>Quote</th><th>Customer</th><th>Property</th><th>Date</th><th>Status</th><th>Created</th><th>Actions</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <script src="/public/script.js"></script>
+  <script>
+    async function loadJobs() {
+      const tbody = document.querySelector('#jobs-table tbody');
+      tbody.innerHTML = '';
+      try {
+        const jobs = await apiRequest('GET', '/api/jobs');
+        const quotes = await apiRequest('GET', '/api/quotes');
+        const customers = await apiRequest('GET', '/api/customers');
+        const properties = await apiRequest('GET', '/api/properties');
+        const quotesMap = Object.fromEntries(quotes.map(q => [q.id, q]));
+        const custMap = Object.fromEntries(customers.map(c => [c.id, c.name]));
+        const propMap = Object.fromEntries(properties.map(p => [p.id, p.address]));
+        jobs.forEach(job => {
+          const q = job.quoteId ? quotesMap[job.quoteId] : null;
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${job.id}</td>
+            <td>${job.quoteId || ''}</td>
+            <td>${q ? custMap[q.customerId] : ''}</td>
+            <td>${q ? propMap[q.propertyId] : ''}</td>
+            <td>${job.date || ''}</td>
+            <td><span class="status ${job.status}">${job.status}</span></td>
+            <td>${formatDate(job.createdAt)}</td>
+            <td></td>
+          `;
+          const actionsTd = tr.querySelector('td:last-child');
+          // Change status buttons
+          ['in_progress','completed'].forEach(nextStatus => {
+            if (job.status !== nextStatus) {
+              const btn = document.createElement('button');
+              btn.textContent = 'Mark ' + nextStatus.replace('_',' ');
+              btn.style.marginRight = '5px';
+              btn.onclick = async () => {
+                await apiRequest('PUT', `/api/jobs/${job.id}`, { status: nextStatus });
+                loadJobs();
+              };
+              actionsTd.appendChild(btn);
+            }
+          });
+          // Delete
+          const delBtn = document.createElement('button');
+          delBtn.textContent = 'Delete';
+          delBtn.onclick = async () => {
+            if (confirm('Delete this job?')) {
+              await apiRequest('DELETE', `/api/jobs/${job.id}`);
+              loadJobs();
+            }
+          };
+          actionsTd.appendChild(delBtn);
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        showMessage(document.getElementById('message'), err.message, 'error');
+      }
+    }
+
+    document.getElementById('job-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const quoteId = document.getElementById('job-quote').value;
+      const date = document.getElementById('job-date').value;
+      const status = document.getElementById('job-status').value;
+      try {
+        const body = { date, status };
+        if (quoteId) body.quoteId = quoteId;
+        await apiRequest('POST', '/api/jobs', body);
+        showMessage(document.getElementById('message'), 'Job added', 'success');
+        this.reset();
+        loadJobs();
+      } catch (err) {
+        showMessage(document.getElementById('message'), err.message, 'error');
+      }
+    });
+
+    (async () => {
+      // populate quote select with accepted quotes only
+      const select = document.getElementById('job-quote');
+      select.innerHTML = '<option value="">(None)</option>';
+      const quotes = await apiRequest('GET', '/api/quotes');
+      quotes.filter(q => q.status === 'accepted').forEach(q => {
+        const opt = document.createElement('option');
+        opt.value = q.id;
+        opt.textContent = `${q.id} - ${q.description.substring(0,30)}`;
+        select.appendChild(opt);
+      });
+      loadJobs();
+    })();
+  </script>
+</body>
+</html>

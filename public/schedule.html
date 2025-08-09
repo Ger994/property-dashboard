@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Schedule</title>
+  <link rel="stylesheet" href="/public/style.css">
+</head>
+<body>
+  <nav>
+    <a href="/public/index.html">Dashboard</a>
+    <a href="/public/quotes.html">Quotes</a>
+    <a href="/public/jobs.html">Jobs</a>
+    <a href="/public/invoices.html">Invoices</a>
+    <a href="/public/schedule.html">Schedule</a>
+    <a href="/public/properties.html">Properties</a>
+    <a href="/public/customers.html">Customers</a>
+  </nav>
+  <div class="container">
+    <h1>Schedule Planner</h1>
+    <div id="message"></div>
+    <h2>Quotes Awaiting Scheduling</h2>
+    <table id="unscheduled-table">
+      <thead>
+        <tr><th>Quote ID</th><th>Customer</th><th>Property</th><th>Description</th><th>Amount</th><th>Actions</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <h2>Scheduled Jobs</h2>
+    <table id="scheduled-table">
+      <thead>
+        <tr><th>Date</th><th>Job ID</th><th>Quote</th><th>Customer</th><th>Property</th><th>Status</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <script src="/public/script.js"></script>
+  <script>
+    async function loadSchedule() {
+      const unscheduledBody = document.querySelector('#unscheduled-table tbody');
+      const scheduledBody = document.querySelector('#scheduled-table tbody');
+      unscheduledBody.innerHTML = '';
+      scheduledBody.innerHTML = '';
+      try {
+        const quotes = await apiRequest('GET', '/api/quotes');
+        const jobs = await apiRequest('GET', '/api/jobs');
+        const customers = await apiRequest('GET', '/api/customers');
+        const properties = await apiRequest('GET', '/api/properties');
+        const custMap = Object.fromEntries(customers.map(c => [c.id, c.name]));
+        const propMap = Object.fromEntries(properties.map(p => [p.id, p.address]));
+        // Determine quotes that have not been scheduled (no job referencing them)
+        const scheduledQuoteIds = new Set(jobs.filter(j => j.quoteId).map(j => j.quoteId));
+        quotes.filter(q => q.status === 'accepted' && !scheduledQuoteIds.has(q.id))
+          .forEach(q => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+              <td>${q.id}</td>
+              <td>${custMap[q.customerId] || ''}</td>
+              <td>${propMap[q.propertyId] || ''}</td>
+              <td>${q.description || ''}</td>
+              <td>${parseFloat(q.amount).toFixed(2)}</td>
+              <td></td>
+            `;
+            const actionsTd = tr.querySelector('td:last-child');
+            const scheduleBtn = document.createElement('button');
+            scheduleBtn.textContent = 'Schedule';
+            scheduleBtn.onclick = () => {
+              const date = prompt('Enter scheduled date (YYYY-MM-DD):');
+              if (date) {
+                // create job with quoteId and date
+                apiRequest('POST', '/api/jobs', { quoteId: q.id, date: date, status: 'scheduled' })
+                  .then(() => {
+                    showMessage(document.getElementById('message'), 'Job scheduled', 'success');
+                    loadSchedule();
+                  })
+                  .catch(err => {
+                    showMessage(document.getElementById('message'), err.message, 'error');
+                  });
+              }
+            };
+            actionsTd.appendChild(scheduleBtn);
+            unscheduledBody.appendChild(tr);
+          });
+        // Populate scheduled jobs sorted by date
+        const jobsWithQuote = jobs.filter(j => j.quoteId).sort((a,b) => (a.date || '').localeCompare(b.date || ''));
+        jobsWithQuote.forEach(job => {
+          const q = quotes.find(qu => qu.id === job.quoteId);
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${job.date || ''}</td>
+            <td>${job.id}</td>
+            <td>${job.quoteId}</td>
+            <td>${q ? custMap[q.customerId] : ''}</td>
+            <td>${q ? propMap[q.propertyId] : ''}</td>
+            <td><span class="status ${job.status}">${job.status}</span></td>
+          `;
+          scheduledBody.appendChild(tr);
+        });
+      } catch (err) {
+        showMessage(document.getElementById('message'), err.message, 'error');
+      }
+    }
+    loadSchedule();
+  </script>
+</body>
+</html>

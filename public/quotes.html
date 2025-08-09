@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Quotes</title>
+  <link rel="stylesheet" href="/public/style.css">
+</head>
+<body>
+  <nav>
+    <a href="/public/index.html">Dashboard</a>
+    <a href="/public/quotes.html">Quotes</a>
+    <a href="/public/jobs.html">Jobs</a>
+    <a href="/public/invoices.html">Invoices</a>
+    <a href="/public/schedule.html">Schedule</a>
+    <a href="/public/properties.html">Properties</a>
+    <a href="/public/customers.html">Customers</a>
+  </nav>
+  <div class="container">
+    <h1>Quotes</h1>
+    <div id="message"></div>
+    <h2>Create Quote</h2>
+    <form id="quote-form">
+      <label for="quote-customer">Customer</label>
+      <select id="quote-customer" required></select>
+      <label for="quote-property">Property</label>
+      <select id="quote-property" required></select>
+      <label for="quote-description">Description</label>
+      <textarea id="quote-description" required></textarea>
+      <label for="quote-amount">Amount</label>
+      <input type="number" id="quote-amount" required min="0" step="0.01">
+      <button type="submit">Add Quote</button>
+    </form>
+    <h2>Existing Quotes</h2>
+    <table id="quotes-table">
+      <thead>
+        <tr>
+          <th>ID</th><th>Customer</th><th>Property</th><th>Description</th><th>Amount</th><th>Status</th><th>Created</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      </tbody>
+    </table>
+  </div>
+  <script src="/public/script.js"></script>
+  <script>
+    async function loadQuotes() {
+      const tbody = document.querySelector('#quotes-table tbody');
+      tbody.innerHTML = '';
+      try {
+        const quotes = await apiRequest('GET', '/api/quotes');
+        // Preload customers and properties for name lookup
+        const customers = await apiRequest('GET', '/api/customers');
+        const properties = await apiRequest('GET', '/api/properties');
+        const custMap = Object.fromEntries(customers.map(c => [c.id, c.name]));
+        const propMap = Object.fromEntries(properties.map(p => [p.id, p.address]));
+        quotes.forEach(q => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${q.id}</td>
+            <td>${custMap[q.customerId] || ''}</td>
+            <td>${propMap[q.propertyId] || ''}</td>
+            <td>${q.description || ''}</td>
+            <td>${parseFloat(q.amount).toFixed(2)}</td>
+            <td><span class="status ${q.status}">${q.status || ''}</span></td>
+            <td>${formatDate(q.createdAt)}</td>
+            <td></td>
+          `;
+          const actionsTd = tr.querySelector('td:last-child');
+          // Accept button
+          if (q.status !== 'accepted') {
+            const acceptBtn = document.createElement('button');
+            acceptBtn.textContent = 'Accept';
+            acceptBtn.onclick = async () => {
+              await apiRequest('PUT', `/api/quotes/${q.id}`, { status: 'accepted' });
+              loadQuotes();
+            };
+            actionsTd.appendChild(acceptBtn);
+          }
+          // Reject button
+          if (q.status !== 'rejected') {
+            const rejectBtn = document.createElement('button');
+            rejectBtn.textContent = 'Reject';
+            rejectBtn.style.marginLeft = '5px';
+            rejectBtn.onclick = async () => {
+              await apiRequest('PUT', `/api/quotes/${q.id}`, { status: 'rejected' });
+              loadQuotes();
+            };
+            actionsTd.appendChild(rejectBtn);
+          }
+          // Delete button
+          const delBtn = document.createElement('button');
+          delBtn.textContent = 'Delete';
+          delBtn.style.marginLeft = '5px';
+          delBtn.onclick = async () => {
+            if (confirm('Delete this quote?')) {
+              await apiRequest('DELETE', `/api/quotes/${q.id}`);
+              loadQuotes();
+            }
+          };
+          actionsTd.appendChild(delBtn);
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        showMessage(document.getElementById('message'), err.message, 'error');
+      }
+    }
+
+    document.getElementById('quote-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const customerId = document.getElementById('quote-customer').value;
+      const propertyId = document.getElementById('quote-property').value;
+      const description = document.getElementById('quote-description').value;
+      const amount = document.getElementById('quote-amount').value;
+      try {
+        await apiRequest('POST', '/api/quotes', { customerId, propertyId, description, amount, status: 'pending' });
+        showMessage(document.getElementById('message'), 'Quote created', 'success');
+        this.reset();
+        loadQuotes();
+      } catch (err) {
+        showMessage(document.getElementById('message'), err.message, 'error');
+      }
+    });
+
+    // Populate select fields
+    (async () => {
+      await populateSelect(document.getElementById('quote-customer'), 'customers');
+      await populateSelect(document.getElementById('quote-property'), 'properties', 'address');
+      loadQuotes();
+    })();
+  </script>
+</body>
+</html>

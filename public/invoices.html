@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Invoices</title>
+  <link rel="stylesheet" href="/public/style.css">
+</head>
+<body>
+  <nav>
+    <a href="/public/index.html">Dashboard</a>
+    <a href="/public/quotes.html">Quotes</a>
+    <a href="/public/jobs.html">Jobs</a>
+    <a href="/public/invoices.html">Invoices</a>
+    <a href="/public/schedule.html">Schedule</a>
+    <a href="/public/properties.html">Properties</a>
+    <a href="/public/customers.html">Customers</a>
+  </nav>
+  <div class="container">
+    <h1>Invoices</h1>
+    <div id="message"></div>
+    <h2>Create Invoice</h2>
+    <form id="invoice-form">
+      <label for="invoice-job">From Job</label>
+      <select id="invoice-job" required></select>
+      <label for="invoice-amount">Amount</label>
+      <input type="number" id="invoice-amount" required min="0" step="0.01">
+      <label for="invoice-status">Status</label>
+      <select id="invoice-status">
+        <option value="unpaid">unpaid</option>
+        <option value="paid">paid</option>
+      </select>
+      <button type="submit">Add Invoice</button>
+    </form>
+    <h2>Existing Invoices</h2>
+    <table id="invoices-table">
+      <thead>
+        <tr><th>ID</th><th>Job</th><th>Customer</th><th>Amount</th><th>Status</th><th>Created</th><th>Actions</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <script src="/public/script.js"></script>
+  <script>
+    async function loadInvoices() {
+      const tbody = document.querySelector('#invoices-table tbody');
+      tbody.innerHTML = '';
+      try {
+        const invoices = await apiRequest('GET', '/api/invoices');
+        const jobs = await apiRequest('GET', '/api/jobs');
+        const quotes = await apiRequest('GET', '/api/quotes');
+        const customers = await apiRequest('GET', '/api/customers');
+        const jobsMap = Object.fromEntries(jobs.map(j => [j.id, j]));
+        const quotesMap = Object.fromEntries(quotes.map(q => [q.id, q]));
+        const custMap = Object.fromEntries(customers.map(c => [c.id, c.name]));
+        invoices.forEach(inv => {
+          const job = jobsMap[inv.jobId];
+          const q = job ? quotesMap[job.quoteId] : null;
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${inv.id}</td>
+            <td>${inv.jobId || ''}</td>
+            <td>${q ? custMap[q.customerId] : ''}</td>
+            <td>${parseFloat(inv.amount).toFixed(2)}</td>
+            <td><span class="status ${inv.status}">${inv.status}</span></td>
+            <td>${formatDate(inv.createdAt)}</td>
+            <td></td>
+          `;
+          const actionsTd = tr.querySelector('td:last-child');
+          // Mark paid/unpaid toggle
+          if (inv.status !== 'paid') {
+            const payBtn = document.createElement('button');
+            payBtn.textContent = 'Mark Paid';
+            payBtn.onclick = async () => {
+              await apiRequest('PUT', `/api/invoices/${inv.id}`, { status: 'paid' });
+              loadInvoices();
+            };
+            actionsTd.appendChild(payBtn);
+          } else {
+            const unpaidBtn = document.createElement('button');
+            unpaidBtn.textContent = 'Mark Unpaid';
+            unpaidBtn.onclick = async () => {
+              await apiRequest('PUT', `/api/invoices/${inv.id}`, { status: 'unpaid' });
+              loadInvoices();
+            };
+            actionsTd.appendChild(unpaidBtn);
+          }
+          // Delete
+          const delBtn = document.createElement('button');
+          delBtn.textContent = 'Delete';
+          delBtn.style.marginLeft = '5px';
+          delBtn.onclick = async () => {
+            if (confirm('Delete this invoice?')) {
+              await apiRequest('DELETE', `/api/invoices/${inv.id}`);
+              loadInvoices();
+            }
+          };
+          actionsTd.appendChild(delBtn);
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        showMessage(document.getElementById('message'), err.message, 'error');
+      }
+    }
+
+    document.getElementById('invoice-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const jobId = document.getElementById('invoice-job').value;
+      const amount = document.getElementById('invoice-amount').value;
+      const status = document.getElementById('invoice-status').value;
+      try {
+        await apiRequest('POST', '/api/invoices', { jobId, amount, status });
+        showMessage(document.getElementById('message'), 'Invoice created', 'success');
+        this.reset();
+        loadInvoices();
+      } catch (err) {
+        showMessage(document.getElementById('message'), err.message, 'error');
+      }
+    });
+
+    (async () => {
+      const select = document.getElementById('invoice-job');
+      select.innerHTML = '';
+      const jobs = await apiRequest('GET', '/api/jobs');
+      jobs.forEach(j => {
+        const opt = document.createElement('option');
+        opt.value = j.id;
+        opt.textContent = `${j.id} - ${j.date}`;
+        select.appendChild(opt);
+      });
+      loadInvoices();
+    })();
+  </script>
+</body>
+</html>

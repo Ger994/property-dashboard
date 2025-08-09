@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard</title>
+  <link rel="stylesheet" href="/public/style.css">
+</head>
+<body>
+  <nav>
+    <a href="/public/index.html">Dashboard</a>
+    <a href="/public/quotes.html">Quotes</a>
+    <a href="/public/jobs.html">Jobs</a>
+    <a href="/public/invoices.html">Invoices</a>
+    <a href="/public/schedule.html">Schedule</a>
+    <a href="/public/properties.html">Properties</a>
+    <a href="/public/customers.html">Customers</a>
+  </nav>
+  <div class="container">
+    <h1>Dashboard</h1>
+    <p>Select a date range to see totals for accepted quotes, paid invoices and outstanding invoices.</p>
+    <form id="summary-form">
+      <label for="start">Start date:</label>
+      <input type="date" id="start" name="start">
+      <label for="end">End date:</label>
+      <input type="date" id="end" name="end">
+      <button type="submit">Generate Summary</button>
+    </form>
+    <div id="message"></div>
+    <table id="summary-table" style="display:none">
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th>Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Accepted Quote Total</td><td id="accepted"></td></tr>
+        <tr><td>Paid Invoice Total</td><td id="paid"></td></tr>
+        <tr><td>Outstanding Invoice Total</td><td id="outstanding"></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <script src="/public/script.js"></script>
+  <script>
+    document.getElementById('summary-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const start = document.getElementById('start').value;
+      const end = document.getElementById('end').value;
+      try {
+        const summary = await apiRequest('GET', `/api/summary?start=${start}&end=${end}`);
+        document.getElementById('summary-table').style.display = 'table';
+        document.getElementById('accepted').textContent = summary.acceptedQuote.toFixed(2);
+        document.getElementById('paid').textContent = summary.paidInvoice.toFixed(2);
+        document.getElementById('outstanding').textContent = summary.outstandingInvoice.toFixed(2);
+      } catch (err) {
+        showMessage(document.getElementById('message'), err.message, 'error');
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Customers</title>
+  <link rel="stylesheet" href="/public/style.css">
+</head>
+<body>
+  <nav>
+    <a href="/public/index.html">Dashboard</a>
+    <a href="/public/quotes.html">Quotes</a>
+    <a href="/public/jobs.html">Jobs</a>
+    <a href="/public/invoices.html">Invoices</a>
+    <a href="/public/schedule.html">Schedule</a>
+    <a href="/public/properties.html">Properties</a>
+    <a href="/public/customers.html">Customers</a>
+  </nav>
+  <div class="container">
+    <h1>Customers</h1>
+    <div id="message"></div>
+    <h2>Add Customer</h2>
+    <form id="customer-form">
+      <label for="customer-name">Name</label>
+      <input type="text" id="customer-name" required>
+      <label for="customer-email">Email</label>
+      <input type="email" id="customer-email">
+      <label for="customer-phone">Phone</label>
+      <input type="text" id="customer-phone">
+      <button type="submit">Add Customer</button>
+    </form>
+    <h2>Existing Customers</h2>
+    <table id="customers-table">
+      <thead>
+        <tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Actions</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <script src="/public/script.js"></script>
+  <script>
+    async function loadCustomers() {
+      const tbody = document.querySelector('#customers-table tbody');
+      tbody.innerHTML = '';
+      try {
+        const customers = await apiRequest('GET', '/api/customers');
+        customers.forEach(c => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${c.id}</td>
+            <td>${c.name}</td>
+            <td>${c.email || ''}</td>
+            <td>${c.phone || ''}</td>
+            <td></td>
+          `;
+          const actionsTd = tr.querySelector('td:last-child');
+          const delBtn = document.createElement('button');
+          delBtn.textContent = 'Delete';
+          delBtn.onclick = async () => {
+            if (confirm('Delete this customer?')) {
+              await apiRequest('DELETE', `/api/customers/${c.id}`);
+              loadCustomers();
+            }
+          };
+          actionsTd.appendChild(delBtn);
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        showMessage(document.getElementById('message'), err.message, 'error');
+      }
+    }
+
+    document.getElementById('customer-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const name = document.getElementById('customer-name').value;
+      const email = document.getElementById('customer-email').value;
+      const phone = document.getElementById('customer-phone').value;
+      try {
+        await apiRequest('POST', '/api/customers', { name, email, phone });
+        showMessage(document.getElementById('message'), 'Customer added', 'success');
+        this.reset();
+        loadCustomers();
+      } catch (err) {
+        showMessage(document.getElementById('message'), err.message, 'error');
+      }
+    });
+
+    loadCustomers();
+  </script>
+</body>
+</html>
